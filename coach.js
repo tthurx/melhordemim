@@ -41,6 +41,7 @@
     full: { nome: 'Full body', dica: 'Corpo inteiro em todos os treinos.' },
     ab: { nome: 'A/B: superiores e inferiores', dica: 'Alterna um treino de parte superior com um de parte inferior.' },
     abc: { nome: 'A/B/C: costas · peito · pernas', dica: 'A costas e bíceps · B peito, ombro e tríceps · C quadríceps e posterior. Com 4 dias entra um full body.' },
+    abcd: { nome: 'A/B/C/D: costas · peito · pernas · ombros', dica: 'A costas e bíceps · B peito e tríceps · C quadríceps e posterior · D ombros e braços.' },
   };
   const GRUPO_NOME = { posterior: 'posteriores de coxa e glúteos', panturrilha: 'panturrilha', core: 'core', costas: 'costas', delt_post: 'ombro posterior' };
 
@@ -144,6 +145,8 @@
     push: { nome: 'Peito, ombro e tríceps', fam: ['push'] },
     pull: { nome: 'Costas e bíceps', fam: ['pull'] },
     legs: { nome: 'Quadríceps e posterior', fam: ['legs'] },
+    chest: { nome: 'Peito e tríceps', fam: ['push'] },
+    delts: { nome: 'Ombros e braços', fam: ['push', 'pull'] },
   };
   // ordem de prioridade dos grupos: se o tempo for curto, corta-se do fim
   const SLOTS = {
@@ -163,6 +166,8 @@
     push: [['peito', 'ombros', 'peito', 'triceps', 'ombros', 'triceps', 'peito', 'core']],
     pull: [['costas', 'costas', 'delt_post', 'biceps', 'costas', 'biceps', 'delt_post', 'core']],
   };
+  SLOTS.chest = [['peito', 'peito', 'triceps', 'peito', 'triceps', 'core', 'peito', 'triceps']];
+  SLOTS.delts = [['ombros', 'delt_post', 'ombros', 'biceps', 'triceps', 'core', 'delt_post', 'ombros']];
   SLOTS.legs = SLOTS.lower;
 
   // s = séries, r = repetições, d = intervalo (s)
@@ -366,6 +371,7 @@
   function tiposDaSemana(N, p) {
     if (p.divisao === 'full') return Array(N).fill('full');
     if (p.divisao === 'ab') return Array.from({ length: N }, (_, i) => (N === 1 ? 'full' : ['upper', 'lower'][i % 2]));
+    if (p.divisao === 'abcd') { const ciclo = ['pull', 'chest', 'legs', 'delts']; return Array.from({ length: N }, (_, i) => ciclo[i % 4]); }
     if (p.divisao === 'abc') { const ciclo = ['pull', 'push', 'legs']; return N === 4 ? [...ciclo, 'full'] : Array.from({ length: N }, (_, i) => ciclo[i % 3]); }
     if (N === 1) return ['full'];
     if (N === 2) return ['full', 'full'];
@@ -628,7 +634,7 @@
 
     // 4) explicações
     const nomesTipos = juntar([...new Set(sessoes.map(s => TIPOS[s.tipo].nome.toLowerCase()))]);
-    if (p.divisao !== 'auto') notas.push(`Divisão escolhida por você: ${DIVISOES[p.divisao].nome}.${p.divisao === 'abc' && N < 3 ? ' Com menos de 3 dias o ciclo A/B/C fica incompleto: aumente os dias para treinar todos os grupos.' : ''}`);
+    if (p.divisao !== 'auto') notas.push(`Divisão escolhida por você: ${DIVISOES[p.divisao].nome}.${(p.divisao === 'abc' && N < 3) || (p.divisao === 'abcd' && N < 4) ? ` Com menos de ${p.divisao === 'abc' ? 3 : 4} dias o ciclo fica incompleto: aumente os dias para treinar todos os grupos.` : ''}`);
     notas.push(`Divisão em ${N} dia(s): ${nomesTipos}. Treinos em ${nomesDias(dias)}${N > 1 ? ', espaçados para dar descanso aos mesmos músculos' : ''}.`);
     notas.push(`Os horários saem da sua agenda: desconto ${p.desloc || 0} min de deslocamento em volta de cada compromisso, 30 min depois de acordar e 1 h antes de dormir${esp.size ? ', mais o tempo do esporte' : ''}.`);
     if (esp.size) {
