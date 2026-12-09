@@ -14,6 +14,7 @@ function corpoEx(e) {
   const p = [];
   if (e.equip) p.push(`<div class="eq"><span class="tag">${esc(e.equip)}</span></div>`);
   if (e.dica) p.push(`<div><b>Como fazer:</b> ${esc(e.dica)}</div>`);
+  if (e.obs) p.push(`<div style="margin-top:6px"><b>Observação:</b> ${esc(e.obs)}</div>`);
   if (e.ajuste) p.push(`<div style="margin-top:6px"><b>Ajuste para você:</b> ${esc(e.ajuste)}</div>`);
   if (!semVideo(e.nome)) p.push(linksVideo(e.nome));
   return p.join('');
@@ -51,7 +52,7 @@ function heroDia(lista, feitos) {
   const f = lista.filter(e => feitos.includes(e.id)).length;
   const pct = lista.length ? Math.round((f / lista.length) * 100) : 0;
   const esp = info && info.esporte ? `<span class="chip">${ico('bolt')}${esc(info.esporte)} ${esc(info.esporteHora || '')}</span>` : '';
-  if (lista.length && (info && info.titulo || !db.treino.desde)) {
+  if (lista.length) {
     return `<div class="hero"><div class="row between"><div class="grow">
       <div class="kick">${hoje ? 'Hoje' : esc(nome)}</div>
       <div class="ttl">${esc(info && info.titulo ? info.titulo : `Treino de ${nome}`)}</div>
@@ -75,7 +76,7 @@ function viewSemana() {
     return `<div class="sec">${ico(SEC_ICONE[k])}${SEC_TITULO[k]}<span class="mut" style="margin-left:auto">${f}/${its.length}</span></div><div class="card flush">${its.map(e => exRow(e, feitos)).join('')}</div>`;
   }).join('');
   return `${strip}
-  ${semNada ? vazio('treino', 'Monte seu plano de treino', 'Conte sobre você e sua rotina (trabalho, faculdade, esporte) e eu monto a ficha completa, encaixada nos seus horários.', `<button class="btn sm" data-act="subT" data-arg="plano">${ico('target')}Montar meu plano</button>`) : heroDia(lista, feitos)}
+  ${semNada ? vazio('treino', 'Monte seu plano de treino', 'Conte sobre você e sua rotina (trabalho, faculdade, esporte) e eu monto a ficha completa, encaixada nos seus horários. Ou traga o treino que você já tem, em uma planilha.', `<div class="row wrap" style="justify-content:center"><button class="btn sm" data-act="subT" data-arg="plano">${ico('target')}Montar meu plano</button><button class="btn alt sm" data-act="subT" data-arg="planilha">${ico('file')}Importar planilha</button></div>`) : heroDia(lista, feitos)}
   ${secoes}
   <details class="card fold" data-k="addEx" ${aberto('addEx') ? 'open' : ''}>
     <summary>${ico('plus')}Adicionar exercício${ico('chev', 'chev')}</summary>
@@ -255,7 +256,7 @@ ACT.aplicar = () => {
   if (Object.values(db.treino.dias).some(l => l.length) && !confirm('Isso substitui os exercícios que estão na sua semana agora. Continuar?')) return false;
   const dias = {}, info = {};
   pl.sessoes.forEach(s => {
-    dias[s.dow] = s.itens.map(it => ({ id: uid(), nome: it.nome, series: it.series || '', reps: it.reps || '', carga: '', det: it.det, equip: it.equip || '', dica: it.dica || '', ajuste: it.ajuste || '', secao: it.secao, sc: !!it.sc }));
+    dias[s.dow] = s.itens.map(it => ({ id: uid(), nome: it.nome, series: it.series || '', reps: it.reps || '', carga: '', intervalo: it.intervalo ?? '', det: it.det, equip: it.equip || '', dica: it.dica || '', ajuste: it.ajuste || '', secao: it.secao, sc: !!it.sc }));
     info[s.dow] = { titulo: s.titulo, hora: s.hora, min: s.durEst };
   });
   if (pl.esporte) pl.esporte.dias.forEach(d => { (info[d] ||= {}).esporte = pl.esporte.nome; info[d].esporteHora = pl.esporte.hora; });
@@ -273,5 +274,159 @@ ACT.copiar = async () => {
   return false;
 };
 
-VIEWS.treino = () => seg('treino', [{ k: 'semana', t: 'Minha semana', icon: 'calendar' }, { k: 'plano', t: 'Meu plano', icon: 'target' }], S.subT, 'subT')
-  + (S.subT === 'semana' ? viewSemana() : (!db.plano || S.editar ? viewPerfil() : viewFicha()));
+/* ---------- PLANILHA: importar o seu treino, baixar o modelo e exportar a semana ---------- */
+const novoPl = () => ({ texto: '', nomeArq: '', folhas: null, idx: 0, res: null, grupos: null, tudo: false, erro: '' });
+const MIME_XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const MODO_TXT = { tabela: 'Li como uma tabela (uma linha por exercício).', colunas: 'Li como uma coluna por dia da semana.', blocos: 'Li como blocos de texto, um por dia.' };
+
+// no celular abre a folha de compartilhar (salvar em Arquivos, enviar por WhatsApp...); no computador baixa direto
+async function entregar(nome, dados, mime) {
+  const arq = new File([dados], nome, { type: mime });
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [arq] })) {
+    try { await navigator.share({ files: [arq], title: nome }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+  }
+  const url = URL.createObjectURL(arq);
+  const a = document.createElement('a');
+  a.href = url; a.download = nome;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+const baixarPlanilha = (base, planilhas, fmt) => (fmt === 'csv'
+  ? entregar(`${base}.csv`, '﻿' + Planilha.csvTexto(planilhas[0].rows), 'text/csv;charset=utf-8')
+  : entregar(`${base}.xlsx`, Planilha.xlsxBytes(planilhas), MIME_XLSX));
+ACT.baixarModelo = fmt => { baixarPlanilha('modelo-treino', Planilha.modeloPlanilhas(), fmt).then(() => toast('Modelo de planilha pronto')); return 'nosave'; };
+ACT.exportarSemana = fmt => {
+  const rows = Planilha.semanaRows(db.treino);
+  if (rows.length < 2) { toast('Ainda não há treino na sua semana'); return 'nosave'; }
+  const planilhas = [{ nome: 'Minha semana', rows, cabecalho: true, larguras: [13, 28, 10, 17, 34, 8, 13, 12, 14, 28, 46], colEstilo: { 6: 4 } }];
+  baixarPlanilha('meu-treino', planilhas, fmt).then(() => toast('Semana exportada'));
+  return 'nosave';
+};
+
+function lerFolhasPl(P, folhas) {
+  P.folhas = folhas.map(f => ({ nome: f.nome, res: Planilha.lerTreino(f.rows) })).filter(f => f.res.total > 0);
+  P.grupos = null; P.res = null;
+  if (!P.folhas.length) { P.erro = 'Não encontrei exercícios nessa planilha. Use o modelo (botão acima) ou cole uma tabela com as colunas Dia e Exercício.'; return; }
+  P.idx = P.folhas.reduce((m, f, i) => (f.res.total > P.folhas[m].res.total ? i : m), 0);
+  usarFolhaPl(P);
+}
+function usarFolhaPl(P) {
+  P.res = P.folhas[P.idx].res;
+  P.erro = '';
+  P.grupos = P.res.grupos.map(g => ({ ...g, dias: g.dias.slice(), itens: g.itens.map(i => ({ ...i, inc: true })) }));
+}
+FILE.treinoPlan = async file => {
+  const P = S.pl || (S.pl = novoPl());
+  P.nomeArq = file.name; P.erro = ''; P.grupos = null; P.res = null; P.folhas = null;
+  const nome = file.name.toLowerCase();
+  try {
+    if (/\.pdf$/.test(nome)) throw new Error('PDF: abra o arquivo, selecione a tabela, copie e cole no campo abaixo. Eu não leio PDF direto.');
+    if (/\.xls$/.test(nome)) throw new Error('Esse é um .xls antigo. Abra no Excel e use "Salvar como" .xlsx ou .csv.');
+    const buf = await file.arrayBuffer();
+    if (/\.(xlsx|xlsm)$/.test(nome)) lerFolhasPl(P, await Money.lerXlsx(buf));
+    else {
+      P.texto = decodificar(buf);
+      lerFolhasPl(P, [{ nome: file.name, rows: Money.rowsDeTexto(P.texto) || P.texto.split(/\r?\n/).map(l => [l]) }]);
+    }
+  } catch (e) { P.erro = (e && e.message) || 'Não consegui ler esse arquivo.'; }
+  render();
+};
+ACT.lerPlanilha = () => {
+  const P = S.pl || (S.pl = novoPl());
+  if (!P.texto.trim()) { P.erro = 'Cole a tabela copiada do Excel ou do Google Sheets, ou escolha um arquivo.'; P.grupos = null; return 'nosave'; }
+  try { lerFolhasPl(P, [{ nome: 'Texto colado', rows: Money.rowsDeTexto(P.texto) || P.texto.split(/\r?\n/).map(l => [l]) }]); } catch (e) { P.erro = (e && e.message) || 'Não consegui ler esse texto.'; }
+  return 'nosave';
+};
+ACT.cancelarPl = () => { S.pl = null; return 'nosave'; };
+BIND.plTexto = t => { S.pl.texto = t.value; };
+BIND.plFolha = t => { S.pl.idx = +t.value; usarFolhaPl(S.pl); return 'render'; };
+BIND.plDia = t => { const g = S.pl.grupos[+t.dataset.g]; toggleEm(g.dias, +t.dataset.v, t.checked); g.dias.sort((a, b) => SEM_ORDEM.indexOf(a) - SEM_ORDEM.indexOf(b)); return 'render'; };
+BIND.plIt = t => {
+  const it = S.pl.grupos[+t.dataset.g].itens[+t.dataset.i];
+  if (t.dataset.k === 'inc') it.inc = t.checked;
+  else { it.secao = t.value; it.sc = it.secao === 'aquecimento' || it.secao === 'cardio'; }
+  return 'render';
+};
+BIND.plOpt = t => { S.pl.tudo = t.checked; return 'render'; };
+ACT.importarTreino = () => {
+  const P = S.pl;
+  const { dias, info } = Planilha.montarSemana(P.grupos.filter(g => g.dias.length), { id: uid });
+  const lista = Object.keys(dias).map(Number);
+  if (!lista.length) return false;
+  const substitui = P.tudo ? Object.values(db.treino.dias).some(l => l.length) : lista.some(d => (db.treino.dias[d] || []).length);
+  if (substitui && !confirm('Isso substitui os exercícios que estão hoje na sua semana. Continuar?')) return false;
+  if (P.tudo) { db.treino.dias = dias; db.treino.info = info; }
+  else { Object.assign(db.treino.dias, dias); lista.forEach(d => { db.treino.info[d] = { ...(db.treino.info[d] || {}), ...info[d] }; }); }
+  db.treino.desde = isoDe(new Date());
+  db.treino.planoId = null;
+  const hoje = new Date().getDay();
+  S.dia = [0, 1, 2, 3, 4, 5, 6].map(k => (hoje + k) % 7).find(d => (db.treino.dias[d] || []).length) ?? hoje;
+  const nEx = Object.values(dias).reduce((s, l) => s + l.length, 0);
+  S.pl = null; S.subT = 'semana'; S.anim = true;
+  toast(`${nEx} exercício${nEx > 1 ? 's' : ''} em ${lista.length} dia${lista.length > 1 ? 's' : ''}`);
+  return 'top';
+};
+
+function linhaPl(it, gi, ii) {
+  const opcoes = Object.entries(Planilha.SECOES).map(([k, v]) => `<option value="${k}" ${it.secao === k ? 'selected' : ''}>${v}</option>`).join('');
+  return `<div class="prow ${it.inc ? '' : 'off'}">
+    <input type="checkbox" class="check" data-bind="plIt" data-g="${gi}" data-i="${ii}" data-k="inc" ${it.inc ? 'checked' : ''} aria-label="Importar: ${esc(it.nome)}">
+    <div><div class="t">${esc(it.nome)}</div><div class="sub">${esc(it.det)}${it.carga ? ` · ${esc(it.carga)} kg` : ''}${it.reconhecido ? ' · <span class="tag">com dica de execução</span>' : ''}</div></div>
+    <span></span>
+    <div class="sel2" style="grid-template-columns:1fr"><select data-bind="plIt" data-g="${gi}" data-i="${ii}" data-k="secao" aria-label="Seção de ${esc(it.nome)}">${opcoes}</select></div>
+  </div>`;
+}
+function previewTreino(P) {
+  const gs = P.grupos;
+  const ativos = gs.filter(g => g.dias.length && g.itens.some(i => i.inc));
+  const nEx = ativos.reduce((s, g) => s + g.itens.filter(i => i.inc).length, 0);
+  const dias = new Set();
+  ativos.forEach(g => g.dias.forEach(d => dias.add(d)));
+  const cards = gs.map((g, gi) => {
+    const ok = g.itens.filter(i => i.inc).length;
+    return `<div class="card">
+      <b style="font-size:17px">${esc(g.titulo || 'Treino')}</b>
+      <div class="sub">${g.hora ? esc(g.hora) + ' · ' : ''}${ok} de ${g.itens.length} exercício${g.itens.length > 1 ? 's' : ''}</div>
+      <div class="sub" style="margin:12px 0 8px">Em quais dias?</div>
+      <div class="pills">${SEM_ORDEM.map(i => `<label><input type="checkbox" data-bind="plDia" data-g="${gi}" data-v="${i}" ${g.dias.includes(i) ? 'checked' : ''}>${DIAS[i]}</label>`).join('')}</div>
+      ${g.dias.length ? '' : `<div style="margin-top:10px">${nota('warn', '', 'Escolha pelo menos um dia. Sem dia, este treino não será importado.')}</div>`}
+      <div style="margin-top:8px">${g.itens.map((it, ii) => linhaPl(it, gi, ii)).join('')}</div>
+    </div>`;
+  }).join('');
+  return `
+  <div class="stats three">
+    ${stat('Exercícios', String(nEx), { txt: 'serão importados', dir: 'flat' })}
+    ${stat('Dias', String(dias.size), { txt: [...dias].sort((a, b) => SEM_ORDEM.indexOf(a) - SEM_ORDEM.indexOf(b)).map(d => DIAS[d]).join(', ') || '—', dir: 'flat' })}
+    ${stat('Treinos', String(ativos.length), { txt: `de ${gs.length} lidos`, dir: 'flat' })}
+  </div>
+  ${nota('info', '', MODO_TXT[P.res.modo] || 'Planilha lida.', 'file')}
+  ${P.res.avisos.map(x => nota('warn', '', x)).join('')}
+  ${cards}
+  <div class="card"><label class="row between"><span><b>Apagar os outros dias</b><span class="sub" style="display:block">${P.tudo ? 'A semana inteira passa a ser a da planilha.' : 'Desligado: só os dias da planilha são substituídos.'}</span></span><input type="checkbox" class="switch" data-bind="plOpt" ${P.tudo ? 'checked' : ''}></label></div>
+  <button class="btn" data-act="importarTreino" ${nEx ? '' : 'disabled'}>${ico('check')}Importar ${nEx} exercício${nEx === 1 ? '' : 's'}</button>
+  <button class="btn alt" data-act="cancelarPl">Cancelar</button>`;
+}
+function viewPlanilha() {
+  const P = S.pl || (S.pl = novoPl());
+  const temSemana = Object.values(db.treino.dias).some(l => l.length);
+  return `
+  <div class="card"><h2>${ico('file')}Planilha de treino</h2>
+    <p class="sub">Traga o seu treino de uma planilha (Excel, Google Sheets ou Numbers) e eu monto a sua semana com ele. Para a leitura ficar perfeita, baixe o <b>modelo</b>, preencha e importe. Também entendo planilhas em outros formatos: tabela com cabeçalho, uma coluna por dia da semana ou blocos por dia.</p>
+    <div class="gap"></div>
+    <div class="row wrap"><button class="btn alt sm" data-act="baixarModelo" data-arg="xlsx">${ico('down')}Modelo Excel</button><button class="btn alt sm" data-act="baixarModelo" data-arg="csv">${ico('down')}Modelo CSV</button></div>
+    <div class="gap"></div>
+    <label class="drop"><input type="file" data-file="treinoPlan" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt,.pdf">${ico('upload')}<b>Escolher planilha</b><span class="sub">Excel (.xlsx) ou CSV</span></label>
+    ${P.nomeArq ? `<div class="sub" style="margin-top:10px;display:flex;gap:6px;align-items:center">${ico('file', 'sm')}${esc(P.nomeArq)}</div>` : ''}
+    ${P.folhas && P.folhas.length > 1 ? `<div class="gap"></div><label class="lb"><span>Aba da planilha</span><select data-bind="plFolha">${P.folhas.map((f, i) => `<option value="${i}" ${i === P.idx ? 'selected' : ''}>${esc(f.nome)} (${f.res.total} exercícios)</option>`).join('')}</select></label>` : ''}
+    <div class="sec" style="margin:18px 0 8px">${ico('copy')}Ou cole a tabela</div>
+    <textarea data-bind="plTexto" placeholder="Copie as células no Excel ou no Google Sheets e cole aqui.">${esc(P.texto)}</textarea>
+    <div class="gap"></div>
+    <button class="btn" data-act="lerPlanilha">${ico('spark')}Ler planilha</button>
+  </div>
+  ${P.erro ? nota('warn', 'Não consegui ler', P.erro) : ''}
+  ${P.grupos ? previewTreino(P) : ''}
+  ${temSemana ? `<div class="card"><h2>${ico('copy')}Levar para a planilha</h2><p class="sub">Exporte a sua semana, com as cargas que você registrou, no mesmo formato do modelo. Dá para editar no Excel e importar de volta.</p><div class="gap"></div><div class="row wrap"><button class="btn alt sm" data-act="exportarSemana" data-arg="xlsx">${ico('down')}Exportar Excel</button><button class="btn alt sm" data-act="exportarSemana" data-arg="csv">${ico('down')}Exportar CSV</button></div></div>` : ''}`;
+}
+
+VIEWS.treino = () => seg('treino', [{ k: 'semana', t: 'Semana', icon: 'calendar' }, { k: 'plano', t: 'Plano', icon: 'target' }, { k: 'planilha', t: 'Planilha', icon: 'file' }], S.subT, 'subT')
+  + (S.subT === 'semana' ? viewSemana() : S.subT === 'planilha' ? viewPlanilha() : (!db.plano || S.editar ? viewPerfil() : viewFicha()));

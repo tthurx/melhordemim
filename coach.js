@@ -711,6 +711,44 @@
     return { plan, ok, pct, fracos, dica };
   }
 
-  const api = { DIAS, DIAS_LONGOS, OBJ, NIVEL, LOCAL, CUIDADOS, PREF, COMPROMISSO, ESPORTES, TIPOS, padrao, normalizar, gerarPlano, fichaTexto, aderencia, melhorJanela, hh, toMin };
+  /* ---------- reconhecer exercícios de uma planilha (equipamento, como fazer e área do corpo) ---------- */
+  const semAcento = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const normEx = s => semAcento(s).replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+  const PARADAS = new Set(['de', 'da', 'do', 'com', 'na', 'no', 'em', 'e', 'a', 'o', 'para', 'cada', 'lado']);
+  const tokensEx = s => semAcento(s).replace(/[^a-z0-9 ]/g, ' ').split(' ').filter(t => t && !PARADAS.has(t));
+  let INDICE_EX = null;
+  const indiceEx = () => {
+    if (!INDICE_EX) {
+      INDICE_EX = [];
+      Object.entries(EX).forEach(([g, lista]) => lista.forEach(x => INDICE_EX.push({ x, g, nn: normEx(x.n), t: new Set(tokensEx(x.n)) })));
+    }
+    return INDICE_EX;
+  };
+  // devolve o exercício do banco que corresponde ao nome (ou só o grupo, quando o nome é genérico como "Supino")
+  function reconhecer(nome) {
+    const t = tokensEx(nome), nn = normEx(nome);
+    if (!t.length) return null;
+    const ind = indiceEx();
+    const fmt = (e, parcial) => ({ n: e.x.n, g: e.g, area: AREA[e.g], eqp: e.x.eqp, dica: e.x.dica, parcial: !!parcial });
+    const exato = ind.find(e => e.nn === nn);
+    if (exato) return fmt(exato);
+    const cands = ind.filter(e => t.every(k => e.t.has(k)));
+    if (!cands.length) return null;
+    if (t.length === 1 && cands.length > 1) return cands.every(e => e.g === cands[0].g) ? fmt(cands[0], true) : null;
+    const menor = Math.min(...cands.map(e => e.t.size));
+    return fmt(cands.find(e => e.t.size === menor));
+  }
+  function areaDoNome(nome) {
+    const s = normEx(nome);
+    if (/aquec|mobilidade|alongamento|warm/.test(s)) return 'aquecimento';
+    if (/esteira|bike|bicicleta|corrida|caminhada|cardio|eliptico|transport|hiit|pular corda|spinning|natacao|remo ergometro/.test(s)) return 'cardio';
+    const rec = reconhecer(nome);
+    if (rec) return rec.area;
+    if (/prancha|abdominal|abdomen|\bcore\b|crunch|dead bug|bird dog|elevacao de pernas|obliquo/.test(s)) return 'core';
+    if (/agacha|leg press|\bleg\b|stiff|panturrilha|gemeos|avanco|afundo|passada|extensora|flexora|gluteo|abdutora|adutora|hip thrust|pelvica|coxa|posterior|quadriceps|levantamento terra|\bterra\b|sumo|\bstep\b/.test(s)) return 'inferior';
+    return 'superior';
+  }
+
+  const api = { DIAS, DIAS_LONGOS, OBJ, NIVEL, LOCAL, CUIDADOS, PREF, COMPROMISSO, ESPORTES, TIPOS, padrao, normalizar, gerarPlano, fichaTexto, aderencia, melhorJanela, hh, toMin, reconhecer, areaDoNome };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Coach = api;
 })(typeof self !== 'undefined' ? self : this);

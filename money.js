@@ -363,6 +363,12 @@
     if (!res || !res.brutas.length) res = lerLivre(rows, ctx, ano);
     return finalizar(res, ctx, opts);
   }
+  // texto colado do Excel/Sheets (tabulado) ou CSV -> linhas de células; null quando o texto não é uma tabela
+  function rowsDeTexto(texto) {
+    const t = String(texto || '').replace(/ /g, ' ').replace(/^﻿/, '');
+    const d = detectarDelim(t);
+    return d ? parseCSV(t, d) : null;
+  }
   function lerTexto(texto, opts = {}) {
     const t = String(texto || '').replace(/ /g, ' ');
     if (!t.trim()) return { linhas: [], totais: {}, folha: false, modo: 'texto', avisos: ['Cole o texto da folha ou escolha um arquivo.'], confere: null };
@@ -694,7 +700,7 @@
 
   const api = {
     CAT_DESP, CAT_REC, BUCKET, SEMANA, SEMANA_LONGA, MESES,
-    parseValor, parseData, categorizar, lerTexto, lerRows, lerXlsx, marcarDuplicados, chaveLanc, analisar, somaMes, nomeMes, rotuloMes,
+    parseValor, parseData, categorizar, lerTexto, lerRows, lerXlsx, rowsDeTexto, marcarDuplicados, chaveLanc, analisar, somaMes, nomeMes, rotuloMes,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Money = api;
 })(typeof self !== 'undefined' ? self : this);
