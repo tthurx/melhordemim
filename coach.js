@@ -35,6 +35,13 @@
     raquete: { nome: 'Tênis / Raquete', foco: ['delt_post', 'core', 'posterior'], ombro: true, dica: 'dá estabilidade ao ombro e potência a tronco e pernas', nota: 'Em esportes de raquete o ombro é muito exigido: reforcei ombro posterior, core e pernas.' },
     outro: { nome: 'Outro esporte', foco: ['core', 'posterior'], dica: 'ajuda em quase todo esporte', nota: '' },
   };
+  // como dividir os treinos da semana
+  const DIVISOES = {
+    auto: { nome: 'Automática (o app escolhe)', dica: 'Escolho a divisão pelo seu nível, objetivo e número de dias.' },
+    full: { nome: 'Full body', dica: 'Corpo inteiro em todos os treinos.' },
+    ab: { nome: 'A/B: superiores e inferiores', dica: 'Alterna um treino de parte superior com um de parte inferior.' },
+    abc: { nome: 'A/B/C: costas · peito · pernas', dica: 'A costas e bíceps · B peito, ombro e tríceps · C quadríceps e posterior. Com 4 dias entra um full body.' },
+  };
   const GRUPO_NOME = { posterior: 'posteriores de coxa e glúteos', panturrilha: 'panturrilha', core: 'core', costas: 'costas', delt_post: 'ombro posterior' };
 
   const EQ = { academia: 'a', halteres: 'h', corpo: 'c' };
@@ -134,9 +141,9 @@
     full: { nome: 'Corpo inteiro', fam: ['push', 'pull', 'legs'] },
     upper: { nome: 'Superiores', fam: ['push', 'pull'] },
     lower: { nome: 'Inferiores', fam: ['legs'] },
-    push: { nome: 'Empurrar (peito, ombro, tríceps)', fam: ['push'] },
-    pull: { nome: 'Puxar (costas, bíceps)', fam: ['pull'] },
-    legs: { nome: 'Pernas', fam: ['legs'] },
+    push: { nome: 'Peito, ombro e tríceps', fam: ['push'] },
+    pull: { nome: 'Costas e bíceps', fam: ['pull'] },
+    legs: { nome: 'Quadríceps e posterior', fam: ['legs'] },
   };
   // ordem de prioridade dos grupos: se o tempo for curto, corta-se do fim
   const SLOTS = {
@@ -212,7 +219,7 @@
       esporte: 'nenhum', espDias: [], espHora: '19:00', espMin: 90,
       cuidados: [],
       acorda: '06:30', dorme: '23:00', desloc: 30, ferias: false, pref: 'qualquer', horaFixa: '', duracao: 60,
-      diasTreino: [0, 1, 2, 3, 4, 5, 6], compromissos: [],
+      diasTreino: [0, 1, 2, 3, 4, 5, 6], compromissos: [], divisao: 'auto',
     };
   }
   // preenche o que falta e migra formatos antigos (horário manual por dia -> agenda)
@@ -230,6 +237,7 @@
       p.duracao = Math.max(60, ...on.map(d => +orig.disp[d].min || 60));
     }
     p.diasTreino = (p.diasTreino || []).map(Number);
+    if (!DIVISOES[p.divisao]) p.divisao = 'auto';
     delete p.disp;
     return p;
   }
@@ -356,6 +364,9 @@
   }
 
   function tiposDaSemana(N, p) {
+    if (p.divisao === 'full') return Array(N).fill('full');
+    if (p.divisao === 'ab') return Array.from({ length: N }, (_, i) => (N === 1 ? 'full' : ['upper', 'lower'][i % 2]));
+    if (p.divisao === 'abc') { const ciclo = ['pull', 'push', 'legs']; return N === 4 ? [...ciclo, 'full'] : Array.from({ length: N }, (_, i) => ciclo[i % 3]); }
     if (N === 1) return ['full'];
     if (N === 2) return ['full', 'full'];
     if (N === 3) return p.nivel !== 'iniciante' && (p.objetivo === 'hipertrofia' || p.objetivo === 'forca') ? ['upper', 'lower', 'full'] : ['full', 'full', 'full'];
@@ -617,6 +628,7 @@
 
     // 4) explicações
     const nomesTipos = juntar([...new Set(sessoes.map(s => TIPOS[s.tipo].nome.toLowerCase()))]);
+    if (p.divisao !== 'auto') notas.push(`Divisão escolhida por você: ${DIVISOES[p.divisao].nome}.${p.divisao === 'abc' && N < 3 ? ' Com menos de 3 dias o ciclo A/B/C fica incompleto: aumente os dias para treinar todos os grupos.' : ''}`);
     notas.push(`Divisão em ${N} dia(s): ${nomesTipos}. Treinos em ${nomesDias(dias)}${N > 1 ? ', espaçados para dar descanso aos mesmos músculos' : ''}.`);
     notas.push(`Os horários saem da sua agenda: desconto ${p.desloc || 0} min de deslocamento em volta de cada compromisso, 30 min depois de acordar e 1 h antes de dormir${esp.size ? ', mais o tempo do esporte' : ''}.`);
     if (esp.size) {
@@ -749,6 +761,6 @@
     return 'superior';
   }
 
-  const api = { DIAS, DIAS_LONGOS, OBJ, NIVEL, LOCAL, CUIDADOS, PREF, COMPROMISSO, ESPORTES, TIPOS, padrao, normalizar, gerarPlano, fichaTexto, aderencia, melhorJanela, hh, toMin, reconhecer, areaDoNome };
+  const api = { DIAS, DIAS_LONGOS, OBJ, NIVEL, LOCAL, CUIDADOS, PREF, COMPROMISSO, ESPORTES, TIPOS, DIVISOES, padrao, normalizar, gerarPlano, fichaTexto, aderencia, melhorJanela, hh, toMin, reconhecer, areaDoNome };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Coach = api;
 })(typeof self !== 'undefined' ? self : this);

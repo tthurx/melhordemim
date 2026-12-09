@@ -146,6 +146,8 @@ function viewPerfil() {
         ${lb('Objetivo principal', `<select data-bind="perfil" data-f="objetivo">${opt(Coach.OBJ, d.objetivo)}</select>`)}
         ${lb('Há quanto tempo treina?', `<select data-bind="perfil" data-f="nivel">${opt(Coach.NIVEL, d.nivel)}</select>`)}
         ${lb('Onde vai treinar?', `<select data-bind="perfil" data-f="local">${opt(Coach.LOCAL, d.local)}</select>`)}
+        ${lb('Divisão do treino', `<select data-bind="perfil" data-f="divisao" data-re="1">${opt(Coach.DIVISOES, d.divisao)}</select>`)}
+        <div class="sub" style="margin-top:-2px">${esc(Coach.DIVISOES[d.divisao].dica)}</div>
       </div>
     </div>
     <div class="card"><h2>${ico('bolt')}Esporte</h2>
@@ -237,7 +239,7 @@ function viewFicha() {
   return `
   <div class="hero"><div class="kick">Plano de treino</div>
     <div class="ttl">${pl.sessoes.length} ${pl.sessoes.length === 1 ? 'treino' : 'treinos'} por semana</div>
-    <div class="row wrap" style="gap:8px"><span class="chip">${esc(Coach.OBJ[p.objetivo])}</span><span class="chip">${esc(Coach.NIVEL[p.nivel].split(' (')[0])}</span><span class="chip">${esc(Coach.LOCAL[p.local])}</span>${p.esporte !== 'nenhum' ? `<span class="chip">${esc(Coach.ESPORTES[p.esporte].nome)}</span>` : ''}${p.ferias ? '<span class="chip">Férias</span>' : ''}</div>
+    <div class="row wrap" style="gap:8px"><span class="chip">${esc(Coach.OBJ[p.objetivo])}</span><span class="chip">${esc(Coach.NIVEL[p.nivel].split(' (')[0])}</span><span class="chip">${esc(Coach.LOCAL[p.local])}</span>${p.divisao !== 'auto' ? `<span class="chip">${esc(Coach.DIVISOES[p.divisao].nome.split(':')[0])}</span>` : ''}${p.esporte !== 'nenhum' ? `<span class="chip">${esc(Coach.ESPORTES[p.esporte].nome)}</span>` : ''}${p.ferias ? '<span class="chip">Férias</span>' : ''}</div>
   </div>
   <div class="stats">${tiles}</div>
   ${a.meta === null || a.imc ? `<p class="sub" style="margin:-4px 6px 0">Estimativas gerais (Mifflin-St Jeor). O IMC é só uma referência e não distingue músculo de gordura.</p>` : ''}
