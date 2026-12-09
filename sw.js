@@ -1,4 +1,4 @@
-const C = 'organiza-v4';
+const C = 'organiza-v5';
 const FILES = ['./', 'index.html', 'style.css', 'ui.js', 'coach.js', 'money.js', 'app.js', 'treino.js', 'fin.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => e.waitUntil(
