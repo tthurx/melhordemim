@@ -140,7 +140,7 @@
     ['hora', /^(horario|hora|inicio)$/],
     ['treino', /^(treino|ficha|nome do treino|divisao|foco|grupo muscular|grupamento|musculos?)$/],
     ['secao', /^(secao|parte|bloco|etapa|fase)$/],
-    ['nome', /^(exercicio|exercicios|movimento|atividade|nome)$/],
+    ['nome', /^(exercicios?|movimentos?|atividades?|nome|nome do exercicio|exercicio\/movimento|descricao)$/],
     ['series', /^(series|serie|sets|numero de series|qtd series)$/],
     ['reps', /^(repeticoes|repeticao|reps|rep|repeticoes\/tempo)$/],
     ['carga', /^(carga|peso|kg|carga atual)$/],
@@ -286,18 +286,28 @@
   const bonito = s => (/[A-ZÀ-Ú]{3}/.test(s) && s === s.toUpperCase() ? (s.charAt(0) + s.slice(1).toLowerCase()).replace(/\s([a-z])$/, (m, c) => ' ' + c.toUpperCase()) : s);
 
   // lê as linhas de uma planilha e devolve os treinos agrupados por dia
-  function lerTreino(rows) {
-    rows = (rows || []).map(r => (Array.isArray(r) ? r : [r])).filter(r => r.some(c => c !== '' && c !== null && c !== undefined)).slice(0, 5000);
-    let grupos = [], modo = '';
+  const CAMPOS = { dia: 'Dia', treino: 'Treino', hora: 'Horário', secao: 'Seção', nome: 'Exercício', series: 'Séries', reps: 'Repetições', sxr: 'Séries × reps (juntos)', carga: 'Carga (kg)', inter: 'Intervalo', equip: 'Equipamento', obs: 'Observações' };
+  const linhasUteis = rows => (rows || []).map(r => (Array.isArray(r) ? r : [r])).filter(r => r.some(c => c !== '' && c !== null && c !== undefined)).slice(0, 5000);
+  // sugestão de colunas para a tela de ajuste manual: o que o cabeçalho reconhecido indica (ou vazio)
+  function sugerirMapa(rows) {
+    rows = linhasUteis(rows);
     const cab = acharCabecalho(rows);
-    if (cab) { grupos = lerTabela(rows, cab); modo = 'tabela'; }
+    return cab ? { linha: cab.linha, col: cab.col } : { linha: 0, col: {} };
+  }
+  // opts.mapa = { linha: índice da linha de cabeçalho (-1 = não tem), col: { campo: índice da coluna } }: leitura escolhida pela pessoa
+  function lerTreino(rows, opts = {}) {
+    rows = linhasUteis(rows);
+    let grupos = [], modo = '';
+    const mapa = opts.mapa && opts.mapa.col && opts.mapa.col.nome !== undefined ? { linha: opts.mapa.linha, col: opts.mapa.col } : null;
+    const cab = mapa || acharCabecalho(rows);
+    if (cab) { grupos = lerTabela(rows, cab); modo = mapa ? 'manual' : 'tabela'; }
     // com cabeçalho reconhecido a planilha é uma tabela: se está vazia, está vazia (não tenta os outros formatos)
     if (!cab) { const gr = acharGrade(rows); if (gr) { grupos = lerGrade(rows, gr); modo = 'colunas'; } }
     if (!cab && !grupos.some(g => g.itens.length)) { grupos = lerBlocos(rows); modo = 'blocos'; }
     grupos = grupos.filter(g => g.itens.length).map(g => ({ ...g, rotulo: undefined, titulo: bonito(g.titulo || ''), itens: g.itens.filter(i => i.nome).map(i => completar({ ...i, nome: bonito(i.nome) })) }));
     const total = grupos.reduce((s, g) => s + g.itens.length, 0);
     const avisos = [];
-    if (!total) avisos.push('Não encontrei exercícios nessa planilha. Use o modelo (botão acima) ou cole uma tabela com as colunas Dia e Exercício.');
+    if (!total) avisos.push(mapa ? 'Com essas colunas não saiu nenhum exercício. Confira qual coluna tem o nome do exercício.' : 'Não encontrei exercícios nessa planilha. Use o modelo (botão acima), cole uma tabela com as colunas Dia e Exercício ou indique as colunas manualmente.');
     if (grupos.some(g => !g.dias.length)) avisos.push('Alguns treinos ficaram sem dia da semana. Escolha os dias de cada um abaixo antes de importar.');
     return { modo, grupos, total, avisos };
   }
@@ -480,7 +490,7 @@
   const api = {
     DIAS_CURTOS, DIAS_LONGOS, SECOES, CABECALHO, ORDEM_SEMANA,
     diasDeTexto, tituloSemDias, parseExercicio, parseSxR, parseIntervalo, parseCarga, normReps, secaoDeTexto, detalhe, completar,
-    lerTreino, montarSemana, estimarMin, modeloRows, modeloPlanilhas, semanaRows, csvTexto, xlsxBytes, zipStore,
+    lerTreino, linhasUteis, sugerirMapa, CAMPOS, montarSemana, estimarMin, modeloRows, modeloPlanilhas, semanaRows, csvTexto, xlsxBytes, zipStore,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Planilha = api;
 })(typeof self !== 'undefined' ? self : this);

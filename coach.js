@@ -767,6 +767,74 @@
     return 'superior';
   }
 
-  const api = { DIAS, DIAS_LONGOS, OBJ, NIVEL, LOCAL, CUIDADOS, PREF, COMPROMISSO, ESPORTES, TIPOS, DIVISOES, padrao, normalizar, gerarPlano, fichaTexto, aderencia, melhorJanela, hh, toMin, reconhecer, areaDoNome };
+  /* ---------- escolher os exercícios de cada treino ---------- */
+  const GRUPOS_ROTULO = { peito: 'Peito', costas: 'Costas', ombros: 'Ombros', delt_post: 'Ombro posterior', biceps: 'Bíceps', triceps: 'Tríceps', pernas: 'Quadríceps e pernas', posterior: 'Posterior e glúteos', panturrilha: 'Panturrilha', core: 'Core' };
+  const ORDEM_GRUPOS = ['peito', 'costas', 'ombros', 'delt_post', 'biceps', 'triceps', 'pernas', 'posterior', 'panturrilha', 'core'];
+  const ORDEM_SECOES = ['aquecimento', 'superior', 'inferior', 'core', 'cardio'];
+  const TITULO_SECAO = { aquecimento: 'Aquecimento', superior: 'Parte superior', inferior: 'Parte inferior', core: 'Core', cardio: 'Cardio' };
+  const ICONE_SECAO = { aquecimento: 'flame', superior: 'treino', inferior: 'treino', core: 'target', cardio: 'heart' };
+  function avisoDe(x, p) {
+    const r = [];
+    if (!x.eq.includes(EQ[p.local] || 'a')) r.push('pede outro equipamento');
+    if (!(x.lv || 'ima').includes(NV[p.nivel] || 'i')) r.push('mais avançado');
+    const c = (x.av || []).filter(k => p.cuidados.includes(k));
+    if (c.length) r.push('pesa no ' + c.join('/'));
+    return r.join(' · ');
+  }
+  // todos os exercícios por grupo, com um aviso quando não combinam com o perfil (a pessoa decide)
+  function catalogo(perfil) {
+    const p = normalizar(perfil || {});
+    return ORDEM_GRUPOS.map(g => ({
+      g, rotulo: GRUPOS_ROTULO[g], area: AREA[g],
+      itens: EX[g].filter(x => !x.so || x.so.some(c => p.cuidados.includes(c))).map(x => ({ n: x.n, eqp: x.eqp, comp: !!x.comp, aviso: perfil ? avisoDe(x, p) : '' })).sort((a, b) => !!a.aviso - !!b.aviso),
+    }));
+  }
+  // monta um exercício do banco já com séries, repetições e intervalo do objetivo e do nível da pessoa
+  function criarItem(nome, perfil) {
+    const p = normalizar(perfil || {});
+    p.idade = parseInt(p.idade, 10) || 30; p.peso = num(p.peso) || 70;
+    let achado = null;
+    for (const g of ORDEM_GRUPOS) { const x = EX[g].find(e => e.n === nome); if (x) { achado = { x, g }; break; } }
+    if (!achado) return null;
+    const { x, g } = achado;
+    const base = (PRESC[p.objetivo] || PRESC.hipertrofia)[x.comp ? 'comp' : 'acc'];
+    const series = ajustaSeries(base.s, !!x.comp, p.nivel), reps = x.iso ? '30-45 s' : base.r;
+    return { nome: x.n, series, reps, intervalo: base.d, equip: x.eqp, dica: x.dica, ajuste: ajusteDe(x, p, ESPORTES[p.esporte]), grupo: g, secao: AREA[g], det: `${series} séries × ${reps}${x.iso ? '' : ' reps'} · intervalo ${base.d} s` };
+  }
+  function reconstruir(s) {
+    s.secoes = s.secoes.filter(sec => sec.itens.length).sort((a, b) => ORDEM_SECOES.indexOf(a.id) - ORDEM_SECOES.indexOf(b.id));
+    s.itens = s.secoes.flatMap(sec => sec.itens.map(it => ({ ...it, secao: sec.id })));
+    s.grupos = s.itens.map(i => i.grupo).filter(Boolean);
+    s.nEx = s.itens.filter(i => !i.sc).length;
+    let t = 0;
+    for (const i of s.itens) { if (i.sc) { const m = /(\d{1,3})\s*min/.exec(i.det || ''); t += m ? +m[1] : 3; } else t += tempoEx(+i.series || 3, +i.intervalo || 60); }
+    s.durEst = Math.max(15, arred(t, 5));
+    return s;
+  }
+  function adicionarItem(s, item) {
+    let sec = s.secoes.find(x => x.id === item.secao);
+    if (!sec) { sec = { id: item.secao, titulo: TITULO_SECAO[item.secao], icone: ICONE_SECAO[item.secao], itens: [] }; s.secoes.push(sec); }
+    sec.itens.push(item);
+    return reconstruir(s);
+  }
+  function removerItem(s, secId, idx) {
+    const sec = s.secoes.find(x => x.id === secId);
+    if (sec) sec.itens.splice(idx, 1);
+    return reconstruir(s);
+  }
+  function trocarItem(s, secId, idx, item) {
+    const sec = s.secoes.find(x => x.id === secId);
+    if (sec && item.secao === secId) { sec.itens[idx] = item; return reconstruir(s); }
+    removerItem(s, secId, idx);
+    return adicionarItem(s, item);
+  }
+
+  // exercício composto ou isolado? (usado no cronômetro de descanso); nome desconhecido = nem um nem outro
+  function infoExercicio(nome) {
+    for (const g of ORDEM_GRUPOS) { const x = EX[g].find(e => e.n === nome); if (x) return { comp: !!x.comp, iso: !!x.iso, grupo: g }; }
+    return { comp: false, iso: false, grupo: null };
+  }
+
+  const api = { catalogo, infoExercicio, criarItem, adicionarItem, removerItem, trocarItem, reconstruir, GRUPOS_ROTULO, TITULO_SECAO, DIAS, DIAS_LONGOS, OBJ, NIVEL, LOCAL, CUIDADOS, PREF, COMPROMISSO, ESPORTES, TIPOS, DIVISOES, padrao, normalizar, gerarPlano, fichaTexto, aderencia, melhorJanela, hh, toMin, reconhecer, areaDoNome };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Coach = api;
 })(typeof self !== 'undefined' ? self : this);

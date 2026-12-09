@@ -379,6 +379,83 @@
   }
 
   /* ================= .xlsx sem bibliotecas ================= */
+  /* ---------- inflate (deflate bruto) em JS: usado quando o navegador não tem DecompressionStream (iPhones/Androids antigos) ---------- */
+  const LBASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+  const LEXT = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+  const DBASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+  const DEXT = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+  const ORD_CL = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+  function huff(lens, n) {
+    const count = new Uint16Array(16), simbolo = new Uint16Array(n), offs = new Uint16Array(16);
+    for (let i = 0; i < n; i++) count[lens[i]]++;
+    count[0] = 0;
+    for (let l = 1; l < 15; l++) offs[l + 1] = offs[l] + count[l];
+    for (let i = 0; i < n; i++) if (lens[i]) simbolo[offs[lens[i]]++] = i;
+    return { count, simbolo };
+  }
+  function inflar(src, tamanho) {
+    let pos = 0, buf = 0, cnt = 0, out = new Uint8Array(Math.max(1024, tamanho || src.length * 4)), o = 0;
+    const bits = n => {
+      while (cnt < n) { if (pos >= src.length) throw new Error('arquivo compactado incompleto'); buf |= src[pos++] << cnt; cnt += 8; }
+      const v = buf & ((1 << n) - 1); buf >>>= n; cnt -= n; return v;
+    };
+    const decod = h => {
+      let code = 0, first = 0, index = 0;
+      for (let l = 1; l <= 15; l++) {
+        code |= bits(1);
+        const c = h.count[l];
+        if (code - c < first) return h.simbolo[index + (code - first)];
+        index += c; first += c; first <<= 1; code <<= 1;
+      }
+      throw new Error('dados compactados inválidos');
+    };
+    const garantir = n => { if (o + n > out.length) { const g = new Uint8Array(Math.max(out.length * 2, o + n)); g.set(out.subarray(0, o)); out = g; } };
+    const fixoL = new Uint8Array(288), fixoD = new Uint8Array(30).fill(5);
+    for (let i = 0; i < 288; i++) fixoL[i] = i < 144 ? 8 : i < 256 ? 9 : i < 280 ? 7 : 8;
+    let final;
+    do {
+      final = bits(1);
+      const tipo = bits(2);
+      if (tipo === 0) {
+        buf = 0; cnt = 0;
+        const len = src[pos] | (src[pos + 1] << 8); pos += 4;
+        garantir(len); out.set(src.subarray(pos, pos + len), o); o += len; pos += len;
+        continue;
+      }
+      let hl, hd;
+      if (tipo === 1) { hl = huff(fixoL, 288); hd = huff(fixoD, 30); }
+      else if (tipo === 2) {
+        const nl = bits(5) + 257, nd = bits(5) + 1, nc = bits(4) + 4;
+        const cl = new Uint8Array(19);
+        for (let i = 0; i < nc; i++) cl[ORD_CL[i]] = bits(3);
+        const hc = huff(cl, 19), lens = new Uint8Array(nl + nd);
+        for (let i = 0; i < nl + nd;) {
+          const sim = decod(hc);
+          if (sim < 16) lens[i++] = sim;
+          else {
+            let rep, v = 0;
+            if (sim === 16) { v = lens[i - 1]; rep = 3 + bits(2); } else if (sim === 17) rep = 3 + bits(3); else rep = 11 + bits(7);
+            while (rep--) lens[i++] = v;
+          }
+        }
+        hl = huff(lens.subarray(0, nl), nl); hd = huff(lens.subarray(nl), nd);
+      } else throw new Error('dados compactados inválidos');
+      for (;;) {
+        const sim = decod(hl);
+        if (sim < 256) { garantir(1); out[o++] = sim; }
+        else if (sim === 256) break;
+        else {
+          const li = sim - 257;
+          const len = LBASE[li] + bits(LEXT[li]);
+          const di = decod(hd), dist = DBASE[di] + bits(DEXT[di]);
+          if (dist > o) throw new Error('dados compactados inválidos');
+          garantir(len);
+          for (let k = 0; k < len; k++) { out[o] = out[o - dist]; o++; }
+        }
+      }
+    } while (!final);
+    return out.subarray(0, o);
+  }
   async function descompactar(buf) {
     const u8 = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
@@ -391,7 +468,7 @@
     for (let k = 0; k < n; k++) {
       if (dv.getUint32(p, true) !== 0x02014b50) break;
       const nlen = dv.getUint16(p + 28, true), elen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
-      arquivos[new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen))] = { metodo: dv.getUint16(p + 10, true), csize: dv.getUint32(p + 20, true), loc: dv.getUint32(p + 42, true) };
+      arquivos[new TextDecoder().decode(u8.subarray(p + 46, p + 46 + nlen))] = { metodo: dv.getUint16(p + 10, true), csize: dv.getUint32(p + 20, true), usize: dv.getUint32(p + 24, true), loc: dv.getUint32(p + 42, true) };
       p += 46 + nlen + elen + clen;
     }
     const ler = async nome => {
@@ -402,8 +479,13 @@
       const dados = u8.subarray(ini, ini + e.csize);
       if (e.metodo === 0) return new TextDecoder().decode(dados);
       if (e.metodo !== 8) throw new Error('Esse .xlsx usa uma compressão que não consigo ler. Salve como .csv.');
-      const fluxo = new Blob([dados]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-      return new TextDecoder().decode(await new Response(fluxo).arrayBuffer());
+      if (typeof DecompressionStream !== 'undefined') {
+        try {
+          const fluxo = new Blob([dados]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+          return new TextDecoder().decode(await new Response(fluxo).arrayBuffer());
+        } catch { /* cai no inflate próprio */ }
+      }
+      return new TextDecoder().decode(inflar(dados, e.usize));
     };
     return { nomes: Object.keys(arquivos), ler };
   }
@@ -430,7 +512,7 @@
     const alvos = {};
     for (const m of rels.matchAll(/<Relationship\b([^>]*)\/?>/g)) {
       const id = /\bId="([^"]+)"/.exec(m[1]), tg = /\bTarget="([^"]+)"/.exec(m[1]);
-      if (id && tg) alvos[id[1]] = tg[1].startsWith('/') ? tg[1].slice(1) : 'xl/' + tg[1].replace(/^\.\//, '');
+      if (id && tg) alvos[id[1]] = tg[1].startsWith('/') ? tg[1].slice(1) : tg[1].startsWith('xl/') ? tg[1] : 'xl/' + tg[1].replace(/^(\.\/)+/, '');
     }
     const planilhas = [];
     for (const m of wb.matchAll(/<sheet\b([^>]*)\/?>/g)) {
@@ -447,7 +529,7 @@
           const ref = /\br="([A-Z]+)(\d+)"/.exec(cm[1]);
           const t = (/\bt="(\w+)"/.exec(cm[1]) || [])[1], s = (/\bs="(\d+)"/.exec(cm[1]) || [])[1];
           const inner = cm[2] || '';
-          const v = (/<v>([\s\S]*?)<\/v>/.exec(inner) || [])[1];
+          const v = (/<v\b[^>]*>([\s\S]*?)<\/v>/.exec(inner) || [])[1];
           let val = '';
           if (t === 's') val = ss[+v] ?? '';
           else if (t === 'inlineStr') val = xmlTxt(textosT(inner));
@@ -700,7 +782,7 @@
 
   const api = {
     CAT_DESP, CAT_REC, BUCKET, SEMANA, SEMANA_LONGA, MESES,
-    parseValor, parseData, categorizar, lerTexto, lerRows, lerXlsx, rowsDeTexto, marcarDuplicados, chaveLanc, analisar, somaMes, nomeMes, rotuloMes,
+    parseValor, parseData, categorizar, lerTexto, lerRows, lerXlsx, inflar, rowsDeTexto, marcarDuplicados, chaveLanc, analisar, somaMes, nomeMes, rotuloMes,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Money = api;
 })(typeof self !== 'undefined' ? self : this);

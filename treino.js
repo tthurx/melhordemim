@@ -29,18 +29,18 @@ function exRow(e, feitos) {
       <div class="grow"><div class="t">${esc(e.nome)}</div><div class="m">${esc(sub)}${e.carga ? ` · <b>${esc(e.carga)} kg</b>` : ''}</div></div>
       ${ico('chev', 'chev')}
     </summary>
-    <div class="ex-body">${corpoEx(e)}
+    <div class="ex-body">${e.sc ? '' : regHtml(e)}${corpoEx(e)}
       <div class="row wrap" style="margin-top:12px">
-        ${e.sc ? '' : `<button class="btn alt sm" data-act="carga" data-arg="${e.id}">${ico('weight')}Registrar carga</button>`}
+        ${e.sc ? '' : `<button class="btn alt sm" data-act="trocar" data-arg="${e.id}">${ico('refresh')}Trocar</button>`}
         <button class="btn alt sm" data-act="delEx" data-arg="${e.id}">${ico('trash')}Remover</button>
       </div>
     </div>
   </details>`;
 }
-function exLeitura(it, key, n) {
+function exLeitura(it, key, n, acoes) {
   return `<details class="ex" data-k="${esc(key)}" ${aberto(key) ? 'open' : ''}>
     <summary>${n ? `<span class="idx">${n}</span>` : '<span class="dot"></span>'}<div class="grow"><div class="t">${esc(it.nome)}</div><div class="m">${esc(it.det)}</div></div>${ico('chev', 'chev')}</summary>
-    <div class="ex-body">${corpoEx(it)}</div>
+    <div class="ex-body">${corpoEx(it)}${acoes ? `<div class="row wrap" style="margin-top:12px">${acoes}</div>` : ''}</div>
   </details>`;
 }
 
@@ -78,8 +78,10 @@ function viewSemana() {
   return `${strip}
   ${semNada ? vazio('treino', 'Monte seu plano de treino', 'Conte sobre você e sua rotina (trabalho, faculdade, esporte) e eu monto a ficha completa, encaixada nos seus horários. Ou traga o treino que você já tem, em uma planilha.', `<div class="row wrap" style="justify-content:center"><button class="btn sm" data-act="subT" data-arg="plano">${ico('target')}Montar meu plano</button><button class="btn alt sm" data-act="subT" data-arg="planilha">${ico('file')}Importar planilha</button></div>`) : heroDia(lista, feitos)}
   ${secoes}
+  ${pickHtml('sem')}
+  <button class="btn alt" data-act="pickAdd">${ico('list')}Escolher exercício da lista</button>
   <details class="card fold" data-k="addEx" ${aberto('addEx') ? 'open' : ''}>
-    <summary>${ico('plus')}Adicionar exercício${ico('chev', 'chev')}</summary>
+    <summary>${ico('plus')}Exercício personalizado${ico('chev', 'chev')}</summary>
     <form data-submit="treinoEx">
       <input name="nome" placeholder="Exercício (ex: Supino reto)" required autocomplete="off">
       <div class="fgrid"><input name="series" type="number" inputmode="numeric" placeholder="Séries"><input name="reps" placeholder="Repetições"></div>
@@ -92,13 +94,6 @@ ACT.dia = k => { S.dia = +k; return 'nosave'; };
 ACT.feito = id => {
   const dt = dataDoDia(S.dia), a = db.treino.feitos[dt] || (db.treino.feitos[dt] = []);
   const i = a.indexOf(id); i < 0 ? a.push(id) : a.splice(i, 1);
-};
-ACT.carga = id => {
-  const it = (db.treino.dias[S.dia] || []).find(x => x.id === id);
-  if (!it) return false;
-  const v = prompt(`Carga usada em "${it.nome}" (kg):`, it.carga || '');
-  if (v === null) return false;
-  it.carga = v.replace(',', '.').trim();
 };
 ACT.delEx = id => {
   if (!confirm('Remover este exercício?')) return false;
@@ -204,7 +199,7 @@ SUBMIT.perfil = () => {
 };
 ACT.editar = () => { S.editar = true; S.draft = Coach.normalizar(db.perfil); S.erro = ''; S.anim = true; return 'top'; };
 ACT.cancelar = () => { S.editar = false; S.draft = null; S.erro = ''; S.anim = true; return 'top'; };
-ACT.subT = k => { S.subT = k; S.editar = false; S.erro = ''; S.anim = true; return 'top'; };
+ACT.subT = k => { S.subT = k; S.editar = false; S.erro = ''; S.pick = null; S.anim = true; return 'top'; };
 
 /* ---------- MEU PLANO: diagnóstico e ficha ---------- */
 function viewFicha() {
@@ -231,7 +226,8 @@ function viewFicha() {
     const k = 'sess:' + i;
     return `<details class="card fold" data-k="${k}" ${aberto(k, i === 0) ? 'open' : ''}>
       <summary><span class="idx">${String.fromCharCode(65 + i)}</span><span class="grow">${esc(s.titulo.replace(/^Treino [A-Z] · /, ''))}<small class="sub" style="display:block;font-weight:500">${Coach.DIAS_LONGOS[s.dow]} · ${esc(s.hora)} · ~${s.durEst} min</small></span>${ico('chev', 'chev')}</summary>
-      ${s.secoes.map(sec => `<div class="sec">${ico(SEC_ICONE[sec.id] || 'list')}${esc(sec.titulo)}</div><div>${sec.itens.map((it, j) => exLeitura(it, `${k}:${sec.id}:${j}`, ['superior', 'inferior', 'core'].includes(sec.id) ? j + 1 : 0)).join('')}</div>`).join('')}
+      ${s.secoes.map(sec => `<div class="sec">${ico(SEC_ICONE[sec.id] || 'list')}${esc(sec.titulo)}</div><div>${sec.itens.map((it, j) => exLeitura(it, `${k}:${sec.id}:${j}`, ['superior', 'inferior', 'core'].includes(sec.id) ? j + 1 : 0, it.sc ? '' : `<button class="btn alt sm" data-act="pickPlano" data-arg="${i}:${sec.id}:${j}">${ico('refresh')}Trocar</button><button class="btn alt sm" data-act="delPlano" data-arg="${i}:${sec.id}:${j}">${ico('trash')}Remover</button>`)).join('')}</div>`).join('')}
+      <button class="btn alt sm" style="margin-top:12px" data-act="pickPlano" data-arg="${i}:superior:">${ico('plus')}Adicionar exercício</button>
       ${s.avisos.length ? `<div class="notes" style="margin-top:14px">${s.avisos.map(x => nota('warn', '', x)).join('')}</div>` : ''}
       <div class="note" style="margin-top:14px">${ico('info')}<div><b>Orientações</b><ul class="bul" style="margin-top:6px">${s.dicas.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div></div>
     </details>`;
@@ -246,10 +242,12 @@ function viewFicha() {
   ${pl.perguntas.length ? `<div class="notes">${pl.perguntas.map(q => nota('info', 'Para melhorar seu plano', q, 'info')).join('')}<button class="btn alt sm" data-act="editar" style="width:auto;align-self:flex-start">${ico('edit')}Responder no perfil</button></div>` : ''}
   <div class="card"><h2>${ico('calendar')}Sua semana</h2><div class="agenda">${agenda}</div></div>
   <div class="sec">${ico('treino')}Fichas de treino</div>
+  ${pickHtml('plano')}
+  ${pl.editado ? nota('info', 'Você mudou a ficha', 'Para levar as trocas para a sua semana, toque em Aplicar na minha semana.', 'edit') : ''}
   ${fichas}
   ${adh ? `<div class="card"><h2>${ico('chart')}Seu acompanhamento</h2><div class="row between"><b>${adh.ok} de ${adh.plan} treinos concluídos</b><b>${adh.pct}%</b></div><div class="bar" style="margin:8px 0"><i style="width:${adh.pct}%"></i></div><div class="sub">${esc(adh.dica)}</div></div>` : ''}
   <div class="card"><h2>${ico('spark')}Por que montei assim</h2><ul class="bul">${pl.notas.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>
-  <button class="btn ${aplicado ? 'ok' : ''}" data-act="aplicar">${ico('check')}${aplicado ? 'Aplicado na semana (aplicar de novo)' : 'Aplicar na minha semana'}</button>
+  <button class="btn ${aplicado && !pl.editado ? 'ok' : ''}" data-act="aplicar">${ico('check')}${aplicado && !pl.editado ? 'Aplicado na semana (aplicar de novo)' : 'Aplicar na minha semana'}</button>
   <div class="row"><button class="btn alt" data-act="copiar">${ico('copy')}Copiar ficha</button><button class="btn alt" data-act="editar">${ico('edit')}Editar perfil</button></div>
   <p class="sub">Plano gerado em ${esc(pl.criado.split('-').reverse().join('/'))}</p>`;
 }
@@ -262,7 +260,7 @@ ACT.aplicar = () => {
     info[s.dow] = { titulo: s.titulo, hora: s.hora, min: s.durEst };
   });
   if (pl.esporte) pl.esporte.dias.forEach(d => { (info[d] ||= {}).esporte = pl.esporte.nome; info[d].esporteHora = pl.esporte.hora; });
-  db.treino.dias = dias; db.treino.info = info; db.treino.desde = isoDe(new Date()); db.treino.planoId = pl.id;
+  db.treino.dias = dias; db.treino.info = info; db.treino.desde = isoDe(new Date()); db.treino.planoId = pl.id; pl.editado = false;
   const hoje = new Date().getDay();
   S.dia = [0, 1, 2, 3, 4, 5, 6].map(k => (hoje + k) % 7).find(d => dias[d]) ?? hoje;
   S.subT = 'semana'; S.anim = true;
@@ -306,31 +304,47 @@ ACT.exportarSemana = fmt => {
 };
 
 function lerFolhasPl(P, folhas) {
-  P.folhas = folhas.map(f => ({ nome: f.nome, res: Planilha.lerTreino(f.rows) })).filter(f => f.res.total > 0);
-  P.grupos = null; P.res = null;
-  if (!P.folhas.length) { P.erro = 'Não encontrei exercícios nessa planilha. Use o modelo (botão acima) ou cole uma tabela com as colunas Dia e Exercício.'; return; }
+  const todas = folhas.map(f => ({ nome: f.nome, rows: f.rows, res: Planilha.lerTreino(f.rows) }));
+  P.grupos = null; P.res = null; P.mapa = null; P.mapaAberto = false;
+  P.folhas = todas.filter(f => f.res.total > 0);
+  if (!P.folhas.length) {
+    // nada reconhecido: mantém as linhas lidas para a pessoa indicar as colunas
+    P.folhas = todas.filter(f => Planilha.linhasUteis(f.rows).length);
+    P.idx = 0;
+    P.erro = P.folhas.length ? 'Li a planilha, mas não reconheci as colunas. Indique abaixo qual coluna é o exercício, o dia, as séries e as repetições.' : 'A planilha está vazia ou não tem texto legível.';
+    if (P.folhas.length) { P.mapa = Planilha.sugerirMapa(P.folhas[0].rows); P.mapaAberto = true; }
+    return;
+  }
   P.idx = P.folhas.reduce((m, f, i) => (f.res.total > P.folhas[m].res.total ? i : m), 0);
   usarFolhaPl(P);
 }
 function usarFolhaPl(P) {
   P.res = P.folhas[P.idx].res;
   P.erro = '';
+  if (!P.res.total) { P.grupos = null; P.mapa = Planilha.sugerirMapa(P.folhas[P.idx].rows); P.mapaAberto = true; P.erro = 'Não reconheci as colunas desta aba. Indique abaixo qual coluna é cada informação.'; return; }
   P.grupos = P.res.grupos.map(g => ({ ...g, dias: g.dias.slice(), itens: g.itens.map(i => ({ ...i, inc: true })) }));
 }
-FILE.treinoPlan = async file => {
+FILE.treinoPlan = async (file, input) => {
   const P = S.pl || (S.pl = novoPl());
-  P.nomeArq = file.name; P.erro = ''; P.grupos = null; P.res = null; P.folhas = null;
+  P.nomeArq = file.name; P.erro = ''; P.grupos = null; P.res = null; P.folhas = null; P.mapa = null; P.mapaAberto = false; P.lendo = true;
+  render();
   const nome = file.name.toLowerCase();
   try {
     if (/\.pdf$/.test(nome)) throw new Error('PDF: abra o arquivo, selecione a tabela, copie e cole no campo abaixo. Eu não leio PDF direto.');
     if (/\.xls$/.test(nome)) throw new Error('Esse é um .xls antigo. Abra no Excel e use "Salvar como" .xlsx ou .csv.');
+    if (/\.(numbers|ods|pages)$/.test(nome)) throw new Error('Exporte a planilha como Excel (.xlsx) ou CSV e escolha o arquivo exportado.');
+    if (file.size > 15 * 1024 * 1024) throw new Error('Arquivo muito grande para ler aqui (mais de 15 MB).');
     const buf = await file.arrayBuffer();
-    if (/\.(xlsx|xlsm)$/.test(nome)) lerFolhasPl(P, await Money.lerXlsx(buf));
+    const b = new Uint8Array(buf, 0, 4);
+    const ehZip = b[0] === 0x50 && b[1] === 0x4b; // "PK": é um .xlsx mesmo que o nome do arquivo venha estranho
+    if (ehZip || /\.(xlsx|xlsm)$/.test(nome)) lerFolhasPl(P, await Money.lerXlsx(buf));
     else {
       P.texto = decodificar(buf);
       lerFolhasPl(P, [{ nome: file.name, rows: Money.rowsDeTexto(P.texto) || P.texto.split(/\r?\n/).map(l => [l]) }]);
     }
-  } catch (e) { P.erro = (e && e.message) || 'Não consegui ler esse arquivo.'; }
+  } catch (e) { P.erro = ((e && e.message) || 'Não consegui ler esse arquivo.') + ' Se continuar, salve a planilha como .csv ou cole a tabela no campo abaixo.'; }
+  P.lendo = false;
+  if (input) input.value = ''; // permite escolher o mesmo arquivo de novo depois de corrigi-lo
   render();
 };
 ACT.lerPlanilha = () => {
@@ -341,7 +355,7 @@ ACT.lerPlanilha = () => {
 };
 ACT.cancelarPl = () => { S.pl = null; return 'nosave'; };
 BIND.plTexto = t => { S.pl.texto = t.value; };
-BIND.plFolha = t => { S.pl.idx = +t.value; usarFolhaPl(S.pl); return 'render'; };
+BIND.plFolha = t => { S.pl.idx = +t.value; S.pl.mapa = null; S.pl.mapaAberto = false; usarFolhaPl(S.pl); return 'render'; };
 BIND.plDia = t => { const g = S.pl.grupos[+t.dataset.g]; toggleEm(g.dias, +t.dataset.v, t.checked); g.dias.sort((a, b) => SEM_ORDEM.indexOf(a) - SEM_ORDEM.indexOf(b)); return 'render'; };
 BIND.plIt = t => {
   const it = S.pl.grupos[+t.dataset.g].itens[+t.dataset.i];
@@ -417,7 +431,8 @@ function viewPlanilha() {
     <div class="gap"></div>
     <div class="row wrap"><button class="btn alt sm" data-act="baixarModelo" data-arg="xlsx">${ico('down')}Modelo Excel</button><button class="btn alt sm" data-act="baixarModelo" data-arg="csv">${ico('down')}Modelo CSV</button></div>
     <div class="gap"></div>
-    <label class="drop"><input type="file" data-file="treinoPlan" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt,.pdf">${ico('upload')}<b>Escolher planilha</b><span class="sub">Excel (.xlsx) ou CSV</span></label>
+    <label class="drop"><input type="file" data-file="treinoPlan">${ico('upload')}<b>Escolher planilha</b><span class="sub">Excel (.xlsx) ou CSV</span></label>
+    ${P.lendo ? carregando('Lendo a planilha…') : ''}
     ${P.nomeArq ? `<div class="sub" style="margin-top:10px;display:flex;gap:6px;align-items:center">${ico('file', 'sm')}${esc(P.nomeArq)}</div>` : ''}
     ${P.folhas && P.folhas.length > 1 ? `<div class="gap"></div><label class="lb"><span>Aba da planilha</span><select data-bind="plFolha">${P.folhas.map((f, i) => `<option value="${i}" ${i === P.idx ? 'selected' : ''}>${esc(f.nome)} (${f.res.total} exercícios)</option>`).join('')}</select></label>` : ''}
     <div class="sec" style="margin:18px 0 8px">${ico('copy')}Ou cole a tabela</div>
@@ -426,9 +441,11 @@ function viewPlanilha() {
     <button class="btn" data-act="lerPlanilha">${ico('spark')}Ler planilha</button>
   </div>
   ${P.erro ? nota('warn', 'Não consegui ler', P.erro) : ''}
+  ${P.mapaAberto ? mapaHtml(P) : ''}
   ${P.grupos ? previewTreino(P) : ''}
+  ${P.folhas && P.folhas.length && !P.mapaAberto ? `<button class="btn alt" data-act="abrirMapa">${ico('edit')}Indicar as colunas manualmente</button>` : ''}
   ${temSemana ? `<div class="card"><h2>${ico('copy')}Levar para a planilha</h2><p class="sub">Exporte a sua semana, com as cargas que você registrou, no mesmo formato do modelo. Dá para editar no Excel e importar de volta.</p><div class="gap"></div><div class="row wrap"><button class="btn alt sm" data-act="exportarSemana" data-arg="xlsx">${ico('down')}Exportar Excel</button><button class="btn alt sm" data-act="exportarSemana" data-arg="csv">${ico('down')}Exportar CSV</button></div></div>` : ''}`;
 }
 
-VIEWS.treino = () => seg('treino', [{ k: 'semana', t: 'Semana', icon: 'calendar' }, { k: 'plano', t: 'Plano', icon: 'target' }, { k: 'planilha', t: 'Planilha', icon: 'file' }], S.subT, 'subT')
-  + (S.subT === 'semana' ? viewSemana() : S.subT === 'planilha' ? viewPlanilha() : (!db.plano || S.editar ? viewPerfil() : viewFicha()));
+VIEWS.treino = () => seg('treino', [{ k: 'semana', t: 'Semana', icon: 'calendar' }, { k: 'plano', t: 'Plano', icon: 'target' }, { k: 'progresso', t: 'Progresso', icon: 'chart' }, { k: 'planilha', t: 'Planilha', icon: 'file' }], S.subT, 'subT')
+  + (S.subT === 'semana' ? viewSemana() : S.subT === 'planilha' ? viewPlanilha() : S.subT === 'progresso' ? viewProgresso() : (!db.plano || S.editar ? viewPerfil() : viewFicha()));

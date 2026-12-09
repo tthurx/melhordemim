@@ -12,6 +12,7 @@ function carregar() {
   d = d && typeof d === 'object' ? d : {};
   d.treino = d.treino || {};
   d.treino.dias ||= {}; d.treino.feitos ||= {}; d.treino.info ||= {};
+  d.treino.log = Array.isArray(d.treino.log) ? d.treino.log : []; // histórico de séries: { d, nome, sets: [{ r, k }] }
   d.fin = Array.isArray(d.fin) ? d.fin : [];
   d.notas = Array.isArray(d.notas) ? d.notas : [];
   d.finPerfil = Object.assign({ objetivo: 'organizar', metaPoupanca: 20, reservaAtual: '', reservaMeses: 6, metaNome: '', metaValor: '', metaGuardado: '', metaPrazo: '' }, d.finPerfil || {});

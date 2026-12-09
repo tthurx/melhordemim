@@ -40,6 +40,11 @@
   <div class="word">Organiza</div>
 </div>
 
+<script>
+  // a abertura completa roda só ao entrar no app; ao recarregar a página na mesma sessão ela é dispensada
+  try { if (sessionStorage.getItem('organiza.entrou')) document.getElementById('splash').remove(); else sessionStorage.setItem('organiza.entrou', '1'); } catch (e) { /* sem sessionStorage: mostra a abertura */ }
+</script>
+
 <div class="app">
   <header class="top"><h1 id="titulo">Treino</h1><p id="subtitulo"></p></header>
   <main id="app"></main>
@@ -52,8 +57,10 @@
 <script src="coach.js"></script>
 <script src="money.js"></script>
 <script src="planilha.js"></script>
+<script src="progresso.js"></script>
 <script src="app.js"></script>
 <script src="treino.js"></script>
+<script src="treino2.js"></script>
 <script src="fin.js"></script>
 </body>
 </html>

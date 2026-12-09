@@ -104,15 +104,18 @@ function processar(I, ler) {
   I.linhas.forEach(l => { if (l.dup) l.inc = false; });
   if (!res.linhas.length) I.erro = res.avisos[0] || 'Não encontrei lançamentos.';
 }
-FILE.folha = async file => {
+FILE.folha = async (file, input) => {
   const I = S.imp || (S.imp = novoImp());
-  I.nomeArq = file.name; I.erro = ''; I.res = null; I.linhas = null; I.planilhas = null;
+  I.nomeArq = file.name; I.erro = ''; I.res = null; I.linhas = null; I.planilhas = null; I.lendo = true;
+  render();
   const nome = file.name.toLowerCase();
   try {
     if (/\.pdf$/.test(nome)) throw new Error('PDF: abra o arquivo, selecione todo o texto (Ctrl+A), copie e cole no campo abaixo. Eu não leio PDF direto para não depender de bibliotecas externas nem enviar nada para fora.');
     if (/\.xls$/.test(nome)) throw new Error('Esse é um .xls antigo. Abra no Excel e use "Salvar como" .xlsx ou .csv.');
+    if (/\.(numbers|ods|pages)$/.test(nome)) throw new Error('Exporte como Excel (.xlsx) ou CSV e escolha o arquivo exportado.');
     const buf = await file.arrayBuffer();
-    if (/\.(xlsx|xlsm)$/.test(nome)) {
+    const b = new Uint8Array(buf, 0, 4);
+    if ((b[0] === 0x50 && b[1] === 0x4b) || /\.(xlsx|xlsm)$/.test(nome)) {
       I.planilhas = await Money.lerXlsx(buf);
       if (!I.planilhas.length) throw new Error('Não encontrei dados nessa planilha.');
       I.idx = 0;
@@ -121,7 +124,9 @@ FILE.folha = async file => {
       I.texto = decodificar(buf);
       processar(I, () => Money.lerTexto(I.texto));
     }
-  } catch (e) { I.erro = (e && e.message) || 'Não consegui ler esse arquivo.'; }
+  } catch (e) { I.erro = ((e && e.message) || 'Não consegui ler esse arquivo.') + ' Se continuar, salve como .csv ou cole o texto no campo abaixo.'; }
+  I.lendo = false;
+  if (input) input.value = '';
   render();
 };
 ACT.lerFolha = () => {
@@ -181,7 +186,8 @@ function viewFolha() {
   <div class="card"><h2>${ico('file')}Folha do mês</h2>
     <p class="sub">Leio a sua folha (planilha ou contracheque), separo o que <b>entra</b> do que <b>sai</b> e, com isso, estudo suas finanças na aba Análise. Tudo é lido aqui no aparelho: nada é enviado para fora.</p>
     <div class="gap"></div>
-    <label class="drop"><input type="file" data-file="folha" accept=".xlsx,.xlsm,.xls,.csv,.tsv,.txt,.pdf">${ico('upload')}<b>Escolher arquivo</b><span class="sub">Excel (.xlsx), CSV ou texto</span></label>
+    <label class="drop"><input type="file" data-file="folha">${ico('upload')}<b>Escolher arquivo</b><span class="sub">Excel (.xlsx), CSV ou texto</span></label>
+    ${I.lendo ? carregando('Lendo o arquivo…') : ''}
     ${I.nomeArq ? `<div class="sub" style="margin-top:10px;display:flex;gap:6px;align-items:center">${ico('file', 'sm')}${esc(I.nomeArq)}</div>` : ''}
     ${I.planilhas && I.planilhas.length > 1 ? `<div class="gap"></div><label class="lb"><span>Planilha (aba)</span><select data-bind="impSheet">${I.planilhas.map((p, i) => `<option value="${i}" ${i === I.idx ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}</select></label>` : ''}
     <div class="sec" style="margin:18px 0 8px">${ico('copy')}Ou cole o texto</div>

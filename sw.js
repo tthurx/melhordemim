@@ -1,5 +1,5 @@
-const C = 'organiza-v8';
-const FILES = ['./', 'index.html', 'style.css', 'ui.js', 'coach.js', 'money.js', 'planilha.js', 'app.js', 'treino.js', 'fin.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
+const C = 'organiza-v9';
+const FILES = ['./', 'index.html', 'style.css', 'ui.js', 'coach.js', 'money.js', 'planilha.js', 'progresso.js', 'app.js', 'treino.js', 'treino2.js', 'fin.js', 'manifest.json', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())

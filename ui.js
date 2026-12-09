@@ -86,6 +86,8 @@ function meter(p, nivel) {
 }
 const nota = (tipo, titulo, texto, icone) => `<div class="note ${tipo}">${ico(icone || (tipo === 'crit' || tipo === 'warn' ? 'alert' : tipo === 'ok' ? 'check' : 'info'))}<div>${titulo ? `<b>${esc(titulo)}</b>` : ''}${esc(texto)}</div></div>`;
 const vazio = (icone, titulo, texto, botao) => `<div class="card empty">${ico(icone)}<b>${esc(titulo)}</b><span>${esc(texto)}</span>${botao || ''}</div>`;
+// carregamento discreto (versão mínima da abertura): um anel fino com o A dentro
+const carregando = txt => `<div class="loading" role="status"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="lr" cx="20" cy="20" r="16"/><path class="la" d="M14 27L20 12L26 27M16.5 22.5h7"/></svg><span>${esc(txt || 'Carregando…')}</span></div>`;
 const aberto = (k, padrao = false) => (typeof S !== 'undefined' && S.ab[k] !== undefined ? S.ab[k] : padrao);
 
 /* ---------- gráficos ---------- */
